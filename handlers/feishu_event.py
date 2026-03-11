@@ -210,8 +210,11 @@ def handle_message_receive(body: dict) -> None:
     except Exception:
         raw_text = ""
 
-    # 必须包含 @机器人 标签才响应
-    if "<at " not in raw_text:
+    # 群聊：必须包含 @机器人 标签才响应；私信（p2p）：直接回复
+    chat_type = message.get("chat_type", "group")
+    is_p2p = chat_type == "p2p"
+
+    if not is_p2p and "<at " not in raw_text:
         return
 
     question = _clean_message_text(raw_text)
