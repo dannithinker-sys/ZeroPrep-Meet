@@ -58,7 +58,7 @@ app = FastAPI(
 
 
 # ── /health ────────────────────────────────────────────────────────────────────
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 async def health():
     import state
     interview = state.get_interview()
