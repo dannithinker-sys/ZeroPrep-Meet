@@ -24,11 +24,11 @@ import state
 
 
 def _analyze_user_data(user_name: str, bq_data: dict[str, Any]) -> tuple[list[str], list[str]]:
-    """用 GPT 生成数据洞察 + 访谈问题建议，返回 (insights, questions)。"""
-    if not config.OPENAI_API_KEY:
+    """用 Groq (Llama) 生成数据洞察 + 访谈问题建议，返回 (insights, questions)。"""
+    if not config.GROQ_API_KEY:
         return [], []
 
-    from openai import OpenAI
+    from groq import Groq
     data_lines = [f"  {k}: {v}" for k, v in bq_data.items() if not k.startswith("_") and v is not None]
     data_text = "\n".join(data_lines) if data_lines else "暂无数据"
 
@@ -37,26 +37,24 @@ def _analyze_user_data(user_name: str, bq_data: dict[str, Any]) -> tuple[list[st
 用户行为数据：
 {data_text}
 
-请完成两项任务，用分隔行 "---" 隔开，每行一条，直接输出内容不加序号：
+请完成两项任务，严格按格式输出，每条单独占一行，不加序号，不合并：
 
-【任务1：数据洞察】
-挑出 2-3 个最能说明这个用户"画像"或"异常点"的数据事实：
-- 用数据说话，直接给结论（例如"近 7 日活跃 5 天，高于平均水平"）
-- 指出值得关注的信号（超高活跃、即将到期、从未付费、AIO 重度用户等）
-- 每条一句话，言简意赅，中文
+【任务1：数据洞察】共输出3行，每行一个独立洞察，格式示例：
+近 7 日活跃 6 天，属于重度用户
+图片解题使用 147 次，远超 AI 练习的 89 次
+月订阅用户，续费意愿值得关注
 
 ---
 
-【任务2：访谈问题建议】
-基于上面的洞察，给出 2-3 个最值得问的访谈问题：
-- 有针对性，结合用户实际数据
-- 聚焦动机、痛点、或（不）续费原因
-- 每个问题一行，中文"""
+【任务2：访谈问题建议】共输出3行，每行一个独立问题，格式示例：
+您最开始是怎么接触到图片解题功能的？
+相比 AI 练习，为什么更多用图片解题？
+月订阅已用多久，下个月还会续费吗？"""
 
     try:
-        client = OpenAI(api_key=config.OPENAI_API_KEY)
+        client = Groq(api_key=config.GROQ_API_KEY)
         response = client.chat.completions.create(
-            model="gpt-4o-mini",
+            model="llama-3.3-70b-versatile",
             max_tokens=600,
             messages=[{"role": "user", "content": prompt}],
         )
@@ -67,7 +65,7 @@ def _analyze_user_data(user_name: str, bq_data: dict[str, Any]) -> tuple[list[st
         questions = [l.strip() for l in questions_raw if l.strip()][:3]
         return insights, questions
     except Exception as exc:
-        logger.error(f"GPT 分析失败: {exc}")
+        logger.error(f"Groq 分析失败: {exc}")
         return [], []
 from state import InterviewUser
 from tools.query_bigquery import fetch_user_profile, format_user_profile_for_card
