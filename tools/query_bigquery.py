@@ -272,17 +272,14 @@ def format_user_profile_for_card(data: dict[str, Any]) -> str:
         + (f"（均 {avg_events} 事件/次）" if sessions and avg_events else "")
     )
 
-    # Top features：按场景去重，展示"场景名（代表事件名，N次）"
+    # Top features：按场景去重，每条独立 sub-bullet
     top_str = data.get("top_features", "")
     if top_str:
         from tools.event_definitions import enrich_top_features
         enriched = enrich_top_features(top_str)
         if enriched:
-            # (scene_label, repr_event, desc, total_count)
-            parts = [
-                f"{scene}：{desc}（{cnt}次）"
-                for scene, evt, desc, cnt in enriched
-            ]
-            lines.append("• 高频功能场景：\n  " + "\n  ".join(parts))
+            lines.append("• 高频功能场景：")
+            for scene, evt, desc, cnt in enriched:
+                lines.append(f"　　▸ {scene}：{desc}（{cnt}次）")
 
     return "\n".join(lines)
