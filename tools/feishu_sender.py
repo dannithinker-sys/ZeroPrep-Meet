@@ -65,7 +65,7 @@ def _build_interview_card(
     test_badge = "【测试】" if is_test else ""
 
     if assignee:
-        mention_text = f'<at id="{assignee["open_id"]}"></at> 这个用户归你负责！'
+        mention_text = f'天灵灵地灵灵 被选中的人 是你！<at id="{assignee["open_id"]}"></at>'
     else:
         mention_text = "（未设置受访者名单）"
 
