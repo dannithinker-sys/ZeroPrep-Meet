@@ -538,9 +538,23 @@ def enrich_top_features(raw_str: str) -> list[tuple[str, str, str, int]]:
     # ③ 过滤"每次登录必现"的背景噪声场景和事件
     NOISE_SCENES = {"onboarding", "learning_path", "home_browse"}
     NOISE_EVENTS = {"Web_Home", "Web_V_quiz-home", "FC_Web_AIO_Home_View", "Web_FC_Section_Impression"}
+
+    # 纯曝光/展示类埋点关键词（用户没做任何主动操作）
+    PASSIVE_KEYWORDS = (
+        "impression", "_appear", "_view", "_show", "loading_view",
+        "曝光", "出现", "展示", "加载中"
+    )
+
+    def _is_passive(event_name: str) -> bool:
+        n = event_name.lower()
+        desc = AIO_EVENT_DEFINITIONS.get(event_name, "").lower()
+        return any(kw in n or kw in desc for kw in PASSIVE_KEYWORDS)
+
     groups = {
         k: v for k, v in groups.items()
-        if k not in NOISE_SCENES and v["repr_event"] not in NOISE_EVENTS
+        if k not in NOISE_SCENES
+        and v["repr_event"] not in NOISE_EVENTS
+        and not _is_passive(v["repr_event"])
     }
 
     # ④ 排序（按总计数降序），取前 6 个场景

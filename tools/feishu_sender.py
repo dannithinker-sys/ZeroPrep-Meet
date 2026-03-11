@@ -114,7 +114,7 @@ def _build_interview_card(
             "tag": "div",
             "text": {
                 "tag": "lark_md",
-                "content": "_⚡ Engine: 数据由赵光义的 Claude Code AIO Skill 驱动，逻辑由毛丹妮调教_",
+                "content": "_⚡ 数据由光义手搓 Claude Code 驱动，逻辑由丹妮用爱调教——如有偏差请找他俩 🤖_",
             },
         },
     ]
