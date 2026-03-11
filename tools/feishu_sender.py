@@ -58,61 +58,34 @@ def _build_interview_card(
     bq_summary: str,
     assignee: dict | None,
     insights: list[str],
-    questions: list[str],
     is_test: bool = False,
 ) -> dict:
     """构建飞书交互卡片 JSON。"""
 
     test_badge = "【测试】" if is_test else ""
 
-    # @mention 文本
     if assignee:
         mention_text = f'<at id="{assignee["open_id"]}"></at> 这个用户归你负责！'
     else:
-        mention_text = "（未设置受访者名单，请在 INTERVIEWERS 配置中添加）"
+        mention_text = "（未设置受访者名单）"
 
-    # 数据洞察区块
-    if insights:
-        insight_lines = "\n".join(f"• {s}" for s in insights)
-        insights_block = {
-            "tag": "div",
-            "text": {"tag": "lark_md", "content": f"**🔍 数据洞察**\n{insight_lines}"},
-        }
-    else:
-        insights_block = None
-
-    # 建议访谈问题区块
-    if questions:
-        q_lines = "\n".join(f"{i+1}. {q}" for i, q in enumerate(questions))
-        questions_block = {
-            "tag": "div",
-            "text": {"tag": "lark_md", "content": f"**💡 建议访谈问题**\n{q_lines}"},
-        }
-    else:
-        questions_block = None
+    insight_lines = "\n".join(f"• {s}" for s in insights) if insights else "• ❌ 暂无洞察"
+    insights_block = {
+        "tag": "div",
+        "text": {"tag": "lark_md", "content": f"**🔍 数据洞察**\n{insight_lines}"},
+    }
 
     elements = [
-        # 标题
         {
             "tag": "div",
-            "text": {
-                "tag": "lark_md",
-                "content": f"**📅 {test_badge}新用户访谈已预约**",
-            },
+            "text": {"tag": "lark_md", "content": f"**📅 {test_badge}新用户访谈已预约**"},
         },
         {"tag": "hr"},
-        # 基本信息
         {
             "tag": "div",
             "fields": [
-                {
-                    "is_short": True,
-                    "text": {"tag": "lark_md", "content": f"**👤 用户**\n{name}"},
-                },
-                {
-                    "is_short": True,
-                    "text": {"tag": "lark_md", "content": f"**📧 邮箱**\n{email}"},
-                },
+                {"is_short": True, "text": {"tag": "lark_md", "content": f"**👤 用户**\n{name}"}},
+                {"is_short": True, "text": {"tag": "lark_md", "content": f"**📧 邮箱**\n{email}"}},
             ],
         },
         {
@@ -126,39 +99,18 @@ def _build_interview_card(
             },
         },
         {"tag": "hr"},
-        # 用户行为数据
         {
             "tag": "div",
-            "text": {
-                "tag": "lark_md",
-                "content": f"**📊 用户行为数据**\n{bq_summary}",
-            },
+            "text": {"tag": "lark_md", "content": f"**📊 用户行为数据**\n{bq_summary}"},
+        },
+        {"tag": "hr"},
+        insights_block,
+        {"tag": "hr"},
+        {
+            "tag": "div",
+            "text": {"tag": "lark_md", "content": f"**🎯 本次负责人**\n{mention_text}"},
         },
     ]
-
-    # 插入数据洞察
-    if insights_block:
-        elements.append({"tag": "hr"})
-        elements.append(insights_block)
-
-    # 插入建议问题
-    if questions_block:
-        elements.append({"tag": "hr"})
-        elements.append(questions_block)
-
-    # 负责人 @mention
-    elements.append({"tag": "hr"})
-    elements.append({
-        "tag": "div",
-        "text": {"tag": "lark_md", "content": f"**🎯 本次负责人**\n{mention_text}"},
-    })
-    elements.append({
-        "tag": "div",
-        "text": {
-            "tag": "lark_md",
-            "content": "_💬 @机器人 可追问关于此用户的任何问题，支持 AIO\\_DS 深度数据分析_",
-        },
-    })
 
     return {
         "schema": "2.0",
@@ -177,7 +129,6 @@ def send_interview_card(
     zoom_url: str = "",
     assignee: dict | None = None,
     insights: list[str] | None = None,
-    questions: list[str] | None = None,
     chat_id: str | None = None,
 ) -> dict:
     """
@@ -193,7 +144,6 @@ def send_interview_card(
         bq_summary=bq_summary,
         assignee=assignee,
         insights=insights or [],
-        questions=questions or [],
         is_test=is_test,
     )
 

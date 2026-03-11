@@ -23,10 +23,10 @@ import config
 import state
 
 
-def _analyze_user_data(user_name: str, bq_data: dict[str, Any]) -> tuple[list[str], list[str]]:
-    """用 Groq (Llama) 生成数据洞察 + 访谈问题建议，返回 (insights, questions)。"""
+def _analyze_user_data(user_name: str, bq_data: dict[str, Any]) -> list[str]:
+    """用 Groq (Llama) 生成数据洞察，返回 insights 列表；失败返回单条错误提示。"""
     if not config.GROQ_API_KEY:
-        return [], []
+        return ["❌ GROQ_API_KEY 未配置"]
 
     from groq import Groq
     data_lines = [f"  {k}: {v}" for k, v in bq_data.items() if not k.startswith("_") and v is not None]
@@ -37,36 +37,24 @@ def _analyze_user_data(user_name: str, bq_data: dict[str, Any]) -> tuple[list[st
 用户行为数据：
 {data_text}
 
-请完成两项任务，严格按格式输出，每条单独占一行，不加序号，不合并：
-
-【任务1：数据洞察】共输出3行，每行一个独立洞察，格式示例：
+请输出3行数据洞察，每行一个独立结论，不加序号，不合并，格式示例：
 近 7 日活跃 6 天，属于重度用户
 图片解题使用 147 次，远超 AI 练习的 89 次
-月订阅用户，续费意愿值得关注
-
----
-
-【任务2：访谈问题建议】共输出3行，每行一个独立问题，格式示例：
-您最开始是怎么接触到图片解题功能的？
-相比 AI 练习，为什么更多用图片解题？
-月订阅已用多久，下个月还会续费吗？"""
+月订阅用户，续费意愿值得关注"""
 
     try:
         client = Groq(api_key=config.GROQ_API_KEY)
         response = client.chat.completions.create(
             model="llama-3.3-70b-versatile",
-            max_tokens=600,
+            max_tokens=300,
             messages=[{"role": "user", "content": prompt}],
         )
         raw = response.choices[0].message.content.strip()
-        parts = raw.split("---")
-        insights = [l.strip() for l in parts[0].strip().split("\n") if l.strip()][:3]
-        questions_raw = parts[1].strip().split("\n") if len(parts) > 1 else []
-        questions = [l.strip() for l in questions_raw if l.strip()][:3]
-        return insights, questions
+        insights = [l.strip() for l in raw.split("\n") if l.strip()][:3]
+        return insights if insights else ["❌ AI 返回内容为空"]
     except Exception as exc:
         logger.error(f"Groq 分析失败: {exc}")
-        return [], []
+        return [f"❌ AI 分析失败: {str(exc)[:60]}"]
 from state import InterviewUser
 from tools.query_bigquery import fetch_user_profile, format_user_profile_for_card
 from tools.feishu_sender import send_interview_card
@@ -177,11 +165,13 @@ def handle_invitee_created(payload: dict[str, Any]) -> None:
     else:
         logger.info("INTERVIEWERS 未配置，不 @mention 任何人")
 
-    # 3. GPT 生成数据洞察 + 访谈问题
-    insights: list[str] = []
-    questions: list[str] = []
-    if not bq_data.get("_not_found") and not bq_data.get("_error"):
-        insights, questions = _analyze_user_data(name, bq_data)
+    # 3. Groq 生成数据洞察
+    if bq_data.get("_not_found"):
+        insights = ["❌ 系统中未找到该用户"]
+    elif bq_data.get("_error"):
+        insights = [f"❌ BigQuery 查询失败: {str(bq_data.get('_error', ''))[:60]}"]
+    else:
+        insights = _analyze_user_data(name, bq_data)
 
     # 4. 更新全局状态
     state.set_interview(InterviewUser(
@@ -201,6 +191,5 @@ def handle_invitee_created(payload: dict[str, Any]) -> None:
         bq_summary=bq_summary,
         assignee=assignee,
         insights=insights,
-        questions=questions,
     )
     logger.info("飞书访谈公告已发送")
