@@ -114,7 +114,7 @@ def _build_interview_card(
             "tag": "div",
             "text": {
                 "tag": "lark_md",
-                "content": "_⚡ 数据由光义 Claude Code Skills 驱动，由丹妮用爱调教——如有偏差请找他俩 🤖_",
+                "content": "_⚡ 数据由光义 Claude Code Skills 驱动，由丹妮调教——如有偏差请找他俩 🤖_",
             },
         },
     ]
