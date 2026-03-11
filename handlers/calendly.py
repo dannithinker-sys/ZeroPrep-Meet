@@ -59,6 +59,7 @@ from state import InterviewUser
 from tools.query_bigquery import fetch_user_profile, format_user_profile_for_card
 from tools.feishu_sender import send_interview_card
 from tools.feishu_user_lookup import lookup_email_by_name
+from tools.feishu_calendar import create_interview_event
 
 logger = logging.getLogger(__name__)
 
@@ -182,7 +183,17 @@ def handle_invitee_created(payload: dict[str, Any]) -> None:
         bq_data=bq_data,
     ))
 
-    # 5. 发送飞书卡片
+    # 5. 创建飞书日历邀请（丹妮 + 负责人）
+    if start_time_raw:
+        create_interview_event(
+            user_name=name,
+            scheduled_at_iso=start_time_raw,
+            zoom_url=zoom_url,
+            bq_summary=bq_summary,
+            assignee=assignee,
+        )
+
+    # 6. 发送飞书卡片
     send_interview_card(
         name=name,
         email=email,
