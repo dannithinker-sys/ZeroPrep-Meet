@@ -110,6 +110,13 @@ def _build_interview_card(
             "tag": "div",
             "text": {"tag": "lark_md", "content": f"**🎯 本次负责人**\n{mention_text}"},
         },
+        {
+            "tag": "div",
+            "text": {
+                "tag": "lark_md",
+                "content": "_⚡ Engine: 数据由赵光义的 Claude Code AIO Skill 驱动，逻辑由毛丹妮调教_",
+            },
+        },
     ]
 
     return {

@@ -535,7 +535,15 @@ def enrich_top_features(raw_str: str) -> list[tuple[str, str, str, int]]:
             groups[key]["repr_cnt"] = cnt
             groups[key]["repr_event"] = name
 
-    # ③ 排序（按总计数降序），取前 6 个场景
+    # ③ 过滤"每次登录必现"的背景噪声场景和事件
+    NOISE_SCENES = {"onboarding", "learning_path", "home_browse"}
+    NOISE_EVENTS = {"Web_Home", "Web_V_quiz-home", "FC_Web_AIO_Home_View", "Web_FC_Section_Impression"}
+    groups = {
+        k: v for k, v in groups.items()
+        if k not in NOISE_SCENES and v["repr_event"] not in NOISE_EVENTS
+    }
+
+    # ④ 排序（按总计数降序），取前 6 个场景
     sorted_groups = sorted(groups.items(), key=lambda x: x[1]["total"], reverse=True)[:6]
 
     results = []
