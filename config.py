@@ -29,6 +29,9 @@ ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
 ANTHROPIC_VERTEX_PROJECT_ID: str = os.getenv("ANTHROPIC_VERTEX_PROJECT_ID", "")
 VERTEX_REGION: str = os.getenv("VERTEX_REGION", "us-east5")
 
+# OpenAI
+OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
+
 # BigQuery 凭证：
 #   优先读 BQ_CREDENTIALS_JSON 环境变量（部署环境，JSON 字符串）
 #   其次读 BQ_CREDENTIALS_PATH 文件路径（本地开发）

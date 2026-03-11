@@ -21,6 +21,54 @@ from typing import Any
 
 import config
 import state
+
+
+def _analyze_user_data(user_name: str, bq_data: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """用 GPT 生成数据洞察 + 访谈问题建议，返回 (insights, questions)。"""
+    if not config.OPENAI_API_KEY:
+        return [], []
+
+    from openai import OpenAI
+    data_lines = [f"  {k}: {v}" for k, v in bq_data.items() if not k.startswith("_") and v is not None]
+    data_text = "\n".join(data_lines) if data_lines else "暂无数据"
+
+    prompt = f"""你是一个产品经理，正在准备对 AIO（All-in-One AI 学习助手）用户「{user_name}」进行用户访谈。
+
+用户行为数据：
+{data_text}
+
+请完成两项任务，用分隔行 "---" 隔开，每行一条，直接输出内容不加序号：
+
+【任务1：数据洞察】
+挑出 2-3 个最能说明这个用户"画像"或"异常点"的数据事实：
+- 用数据说话，直接给结论（例如"近 7 日活跃 5 天，高于平均水平"）
+- 指出值得关注的信号（超高活跃、即将到期、从未付费、AIO 重度用户等）
+- 每条一句话，言简意赅，中文
+
+---
+
+【任务2：访谈问题建议】
+基于上面的洞察，给出 2-3 个最值得问的访谈问题：
+- 有针对性，结合用户实际数据
+- 聚焦动机、痛点、或（不）续费原因
+- 每个问题一行，中文"""
+
+    try:
+        client = OpenAI(api_key=config.OPENAI_API_KEY)
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",
+            max_tokens=600,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        raw = response.choices[0].message.content.strip()
+        parts = raw.split("---")
+        insights = [l.strip() for l in parts[0].strip().split("\n") if l.strip()][:3]
+        questions_raw = parts[1].strip().split("\n") if len(parts) > 1 else []
+        questions = [l.strip() for l in questions_raw if l.strip()][:3]
+        return insights, questions
+    except Exception as exc:
+        logger.error(f"GPT 分析失败: {exc}")
+        return [], []
 from state import InterviewUser
 from tools.query_bigquery import fetch_user_profile, format_user_profile_for_card
 from tools.feishu_sender import send_interview_card
@@ -131,7 +179,13 @@ def handle_invitee_created(payload: dict[str, Any]) -> None:
     else:
         logger.info("INTERVIEWERS 未配置，不 @mention 任何人")
 
-    # 3. 更新全局状态
+    # 3. GPT 生成数据洞察 + 访谈问题
+    insights: list[str] = []
+    questions: list[str] = []
+    if not bq_data.get("_not_found") and not bq_data.get("_error"):
+        insights, questions = _analyze_user_data(name, bq_data)
+
+    # 4. 更新全局状态
     state.set_interview(InterviewUser(
         name=name,
         email=email,
@@ -140,7 +194,7 @@ def handle_invitee_created(payload: dict[str, Any]) -> None:
         bq_data=bq_data,
     ))
 
-    # 4. 发送飞书卡片
+    # 5. 发送飞书卡片
     send_interview_card(
         name=name,
         email=email,
@@ -148,5 +202,7 @@ def handle_invitee_created(payload: dict[str, Any]) -> None:
         zoom_url=zoom_url,
         bq_summary=bq_summary,
         assignee=assignee,
+        insights=insights,
+        questions=questions,
     )
     logger.info("飞书访谈公告已发送")
