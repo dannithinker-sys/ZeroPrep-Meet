@@ -19,8 +19,6 @@ import time
 from datetime import datetime, timezone, timedelta
 from typing import Any
 
-import anthropic
-
 import config
 import state
 from state import InterviewUser
@@ -76,78 +74,6 @@ def _shuffle_assignee() -> dict | None:
         return None
     return random.choice(config.INTERVIEWERS)
 
-
-def _get_claude_client():
-    if config.USE_VERTEX:
-        from anthropic import AnthropicVertex
-        return AnthropicVertex(
-            project_id=config.ANTHROPIC_VERTEX_PROJECT_ID,
-            region=config.VERTEX_REGION,
-        )
-    return anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
-
-
-def _analyze_user_data(
-    user_name: str,
-    bq_data: dict[str, Any],
-) -> tuple[list[str], list[str]]:
-    """
-    调用 Claude，一次性生成两部分内容：
-    1. 数据洞察：这个用户最值得注意的 2-3 个数据点（用数字/事实说话）
-    2. 访谈问题建议：2-3 个有针对性的问题
-
-    返回 (insights, questions)
-    """
-    if not (config.USE_VERTEX or config.ANTHROPIC_API_KEY):
-        return [], []
-
-    data_lines = [
-        f"  {k}: {v}"
-        for k, v in bq_data.items()
-        if not k.startswith("_") and v is not None
-    ]
-    data_text = "\n".join(data_lines) if data_lines else "暂无数据"
-
-    prompt = f"""你是一个产品经理，正在准备对 AIO（All-in-One AI 学习助手）用户「{user_name}」进行用户访谈。
-
-用户行为数据：
-{data_text}
-
-请完成两项任务，用分隔行 "---" 隔开，每行一条，直接输出内容不加序号：
-
-【任务1：数据洞察】
-挑出 2-3 个最能说明这个用户"画像"或"异常点"的数据事实，要求：
-- 用数据说话，直接给结论（例如"近 7 日活跃 5 天，高于平均水平"）
-- 指出值得关注的信号（超高活跃、即将到期、从未付费、AIO 重度用户等）
-- 每条一句话，言简意赅，中文
-
----
-
-【任务2：访谈问题建议】
-基于上面的洞察，给出 2-3 个最值得问的访谈问题：
-- 有针对性，结合用户实际数据
-- 聚焦动机、痛点、或（不）续费原因
-- 每个问题一行，中文"""
-
-    try:
-        client = _get_claude_client()
-        response = client.messages.create(
-            model=config.CLAUDE_MODEL,
-            max_tokens=600,
-            messages=[{"role": "user", "content": prompt}],
-        )
-        raw = response.content[0].text.strip()
-
-        parts = raw.split("---")
-        insights_raw = parts[0].strip() if len(parts) > 0 else ""
-        questions_raw = parts[1].strip() if len(parts) > 1 else ""
-
-        insights = [l.strip() for l in insights_raw.split("\n") if l.strip()][:3]
-        questions = [l.strip() for l in questions_raw.split("\n") if l.strip()][:3]
-        return insights, questions
-    except Exception as exc:
-        logger.error(f"Claude 分析失败: {exc}")
-        return [], []
 
 
 # ── 主处理函数 ────────────────────────────────────────────────────────────────
@@ -205,14 +131,7 @@ def handle_invitee_created(payload: dict[str, Any]) -> None:
     else:
         logger.info("INTERVIEWERS 未配置，不 @mention 任何人")
 
-    # 3. Claude 生成数据洞察 + 访谈问题
-    insights: list[str] = []
-    questions: list[str] = []
-    if not bq_data.get("_not_found") and not bq_data.get("_error"):
-        insights, questions = _analyze_user_data(name, bq_data)
-        logger.info(f"生成了 {len(insights)} 条数据洞察，{len(questions)} 个访谈问题")
-
-    # 4. 更新全局状态
+    # 3. 更新全局状态
     state.set_interview(InterviewUser(
         name=name,
         email=email,
@@ -221,7 +140,7 @@ def handle_invitee_created(payload: dict[str, Any]) -> None:
         bq_data=bq_data,
     ))
 
-    # 5. 发送飞书卡片
+    # 4. 发送飞书卡片
     send_interview_card(
         name=name,
         email=email,
@@ -229,7 +148,5 @@ def handle_invitee_created(payload: dict[str, Any]) -> None:
         zoom_url=zoom_url,
         bq_summary=bq_summary,
         assignee=assignee,
-        insights=insights,
-        questions=questions,
     )
     logger.info("飞书访谈公告已发送")

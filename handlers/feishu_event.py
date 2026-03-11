@@ -227,12 +227,7 @@ def handle_message_receive(body: dict) -> None:
     interview = state.get_interview()
     user_context = _build_user_context(interview)
 
-    # 调用 Claude（可能触发 BigQuery 工具）
-    try:
-        answer = _call_claude_with_tools(question, user_context)
-    except Exception as exc:
-        logger.error(f"Claude 调用失败: {exc}", exc_info=True)
-        answer = f"抱歉，分析时出现错误：{exc}"
+    answer = "暂不支持 AI 问答，数据已在卡片中展示。"
 
     # 回复到群
     send_text_message(
