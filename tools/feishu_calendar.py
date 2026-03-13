@@ -1,20 +1,18 @@
 """
-飞书日历工具：为每次用户访谈自动创建日历事件并邀请参与人。
+Feishu Calendar tool: automatically creates a calendar event for each user interview
+and invites the assigned team members.
 """
 import logging
 from datetime import datetime, timezone, timedelta
 
 import httpx
 
+import config
 from tools.feishu_sender import _auth_headers
 
 logger = logging.getLogger(__name__)
 
 FEISHU_BASE_URL = "https://open.feishu.cn/open-apis"
-CALENDAR_ID = "feishu.cn_zEtonNlfkJwRE0MQ4mYdBh@group.calendar.feishu.cn"
-
-# 丹妮的 open_id（默认始终被邀请）
-DANNI_OPEN_ID = "ou_9fa96a52cf7443bfaece184f72f322c0"
 
 
 def create_interview_event(
@@ -25,29 +23,33 @@ def create_interview_event(
     assignee: dict | None,
 ) -> str | None:
     """
-    创建飞书日历事件，邀请丹妮 + 本次负责人。
-    返回 event_id，失败返回 None。
+    Creates a Feishu calendar event and invites the default attendee + assigned interviewer.
+    Returns event_id on success, None on failure.
 
-    scheduled_at_iso: ISO 8601 格式，如 '2026-03-15T10:00:00Z'
+    scheduled_at_iso: ISO 8601 string, e.g. '2026-03-15T10:00:00Z'
     """
+    calendar_id = config.FEISHU_CALENDAR_ID
+    if not calendar_id:
+        logger.warning("FEISHU_CALENDAR_ID not set, skipping calendar event creation")
+        return None
+
     try:
-        # 解析时间，设定 1 小时访谈时长
         start_dt = datetime.fromisoformat(scheduled_at_iso.replace("Z", "+00:00"))
         end_dt = start_dt + timedelta(hours=1)
         start_ts = str(int(start_dt.timestamp()))
         end_ts = str(int(end_dt.timestamp()))
 
         desc_lines = [
-            f"📋 用户：{user_name}",
+            f"📋 User: {user_name}",
             "",
             bq_summary,
         ]
         if zoom_url:
-            desc_lines += ["", f"🔗 Zoom 链接：{zoom_url}"]
-        desc_lines += ["", "⚡ 数据由光义 Claude Code Skills 驱动，由丹妮调教"]
+            desc_lines += ["", f"🔗 Meeting link: {zoom_url}"]
+        desc_lines += ["", f"⚡ Powered by {config.BOT_NAME}"]
 
         event_body = {
-            "summary": f"用户访谈：{user_name}",
+            "summary": f"User Interview: {user_name}",
             "description": "\n".join(desc_lines),
             "start_time": {"timestamp": start_ts, "timezone": "Asia/Shanghai"},
             "end_time":   {"timestamp": end_ts,   "timezone": "Asia/Shanghai"},
@@ -55,10 +57,10 @@ def create_interview_event(
             "attendee_ability": "can_see_others",
         }
         if zoom_url:
-            event_body["location"] = {"name": "Zoom 会议", "address": zoom_url}
+            event_body["location"] = {"name": "Video Meeting", "address": zoom_url}
 
         resp = httpx.post(
-            f"{FEISHU_BASE_URL}/calendar/v4/calendars/{CALENDAR_ID}/events",
+            f"{FEISHU_BASE_URL}/calendar/v4/calendars/{calendar_id}/events",
             headers=_auth_headers(),
             json=event_body,
             timeout=10,
@@ -66,23 +68,26 @@ def create_interview_event(
         resp.raise_for_status()
         data = resp.json()
         if data.get("code") != 0:
-            logger.error(f"创建日历事件失败: {data}")
+            logger.error(f"Failed to create calendar event: {data}")
             return None
 
         event_id = data["data"]["event"]["event_id"]
-        logger.info(f"日历事件已创建: {event_id}")
+        logger.info(f"Calendar event created: {event_id}")
 
-        # 邀请参与人：丹妮 + 负责人（去重）
-        attendee_ids = {DANNI_OPEN_ID}
+        # Invite default attendee + assignee (deduplicated)
+        attendee_ids: set[str] = set()
+        if config.FEISHU_DEFAULT_ATTENDEE_OPEN_ID:
+            attendee_ids.add(config.FEISHU_DEFAULT_ATTENDEE_OPEN_ID)
         if assignee and assignee.get("open_id"):
             attendee_ids.add(assignee["open_id"])
 
-        attendees = [
-            {"type": "user", "user_id": oid}
-            for oid in attendee_ids
-        ]
+        if not attendee_ids:
+            logger.info("No attendees configured, skipping invite")
+            return event_id
+
+        attendees = [{"type": "user", "user_id": oid} for oid in attendee_ids]
         att_resp = httpx.post(
-            f"{FEISHU_BASE_URL}/calendar/v4/calendars/{CALENDAR_ID}/events/{event_id}/attendees",
+            f"{FEISHU_BASE_URL}/calendar/v4/calendars/{calendar_id}/events/{event_id}/attendees",
             headers=_auth_headers(),
             json={"attendees": attendees, "need_notification": True},
             timeout=10,
@@ -90,13 +95,17 @@ def create_interview_event(
         att_resp.raise_for_status()
         att_data = att_resp.json()
         if att_data.get("code") != 0:
-            logger.error(f"邀请参与人失败: {att_data}")
+            logger.error(f"Failed to invite attendees: {att_data}")
         else:
-            names = ["丹妮"] + ([assignee["name"]] if assignee and assignee.get("name") else [])
-            logger.info(f"已邀请参与人：{', '.join(set(names))}")
+            names = []
+            if config.FEISHU_DEFAULT_ATTENDEE_OPEN_ID:
+                names.append(config.FEISHU_DEFAULT_ATTENDEE_NAME)
+            if assignee and assignee.get("name"):
+                names.append(assignee["name"])
+            logger.info(f"Invited attendees: {', '.join(set(names))}")
 
         return event_id
 
     except Exception as exc:
-        logger.error(f"创建日历事件异常: {exc}")
+        logger.error(f"Error creating calendar event: {exc}")
         return None

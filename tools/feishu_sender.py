@@ -65,9 +65,11 @@ def _build_interview_card(
     test_badge = "【测试】" if is_test else ""
 
     if assignee:
-        mention_text = f'天灵灵地灵灵 被选中的人 是你！<at id="{assignee["open_id"]}"></at>'
+        template = config.ASSIGNEE_ANNOUNCE_TEXT
+        mention_tag = f'<at id="{assignee["open_id"]}"></at>'
+        mention_text = template.replace("{mention}", mention_tag)
     else:
-        mention_text = "（未设置受访者名单）"
+        mention_text = "(No interviewer rotation list configured)"
 
     insight_lines = "\n".join(f"• {s}" for s in insights) if insights else "• ❌ 暂无洞察"
     insights_block = {
@@ -114,7 +116,7 @@ def _build_interview_card(
             "tag": "div",
             "text": {
                 "tag": "lark_md",
-                "content": "_⚡ 数据由光义 Claude Code Skills 驱动，由丹妮调教——如有偏差请找他俩 🤖_",
+                "content": f"_{config.BOT_FOOTER}_",
             },
         },
     ]

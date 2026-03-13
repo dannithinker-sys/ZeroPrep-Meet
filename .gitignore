@@ -1,7 +1,13 @@
 .env
-__pycache__/
 *.pyc
+__pycache__/
 *.pyo
-.DS_Store
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
 *.json
-!render.yaml
+!package.json

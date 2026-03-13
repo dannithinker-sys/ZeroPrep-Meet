@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 BQ_TOOL = {
     "name": "query_bigquery",
     "description": (
-        "Execute a BigQuery SQL query to fetch AIO user behavior data. "
+        "Execute a BigQuery SQL query to fetch user behavior data. "
         "Use this when you need specific data about the interview user or product metrics."
     ),
     "input_schema": {
@@ -45,42 +45,42 @@ BQ_TOOL = {
 
 # ── System prompt（AIO_DS 业务知识注入）────────────────────────────────────────
 
-SYSTEM_PROMPT = """你是 HoloApp 的用户洞察机器人，专门帮助产品团队在用户访谈前了解受访者的行为数据。
+SYSTEM_PROMPT = """You are a user research assistant for {product_name}. You help the product team understand interviewees' behavior data before user interviews.
 
-你拥有 AIO_DS 数据分析能力，可以：
-- 查询 BigQuery 获取用户行为指标（使用 query_bigquery 工具）
-- 分析用户的订阅状态、活跃度、功能使用习惯
-- 根据数据给出访谈方向建议
-- **查询埋点事件定义**：你内置了完整的 AIO 埋点字典，可以回答"xxx行为的埋点是什么"或"某个埋点代表什么意思"
+You can:
+- Query BigQuery for user behavior metrics (use the query_bigquery tool)
+- Analyze subscription status, activity levels, and feature usage patterns
+- Suggest interview directions based on data
+- Answer questions about event definitions in the analytics system
 
-当前受访用户信息：
+Current interviewee context:
 {user_context}
 
-回答时：
-- 直接给出结论，数字要具体
-- 如果需要更多数据，主动调用 query_bigquery 工具
-- 回复语言跟随提问语言（中文问则中文答）
-- 格式简洁，适合在飞书群里直接阅读
-- 不要说"根据您的问题"等废话，直接回答
+When responding:
+- Lead with conclusions, be specific with numbers
+- If more data is needed, proactively call the query_bigquery tool
+- Match the language of the question (Chinese question → Chinese answer)
+- Keep formatting concise and readable in a Feishu group chat
+- Skip filler phrases, get straight to the answer
 
-埋点知识库（AIO_EVENT_DEFINITIONS 节选，完整版由工具提供）：
+Event definitions reference:
 {event_context}
 """
 
 def _build_event_context() -> str:
-    """将埋点字典格式化为 prompt 中的快查表（按场景分组）。"""
-    from tools.event_definitions import AIO_EVENT_DEFINITIONS, AIO_SCENE_LABELS, _get_scene_key
+    """Formats the event definitions dict into a quick-reference table for the prompt."""
+    from tools.event_definitions import EVENT_DEFINITIONS, SCENE_LABELS, _get_scene_key
     groups: dict[str, list[str]] = {}
-    for event, desc in AIO_EVENT_DEFINITIONS.items():
+    for event, desc in EVENT_DEFINITIONS.items():
         key = _get_scene_key(event)
-        label = AIO_SCENE_LABELS.get(key, key)
-        groups.setdefault(label, []).append(f"  {event}：{desc}")
+        label = SCENE_LABELS.get(key, key)
+        groups.setdefault(label, []).append(f"  {event}: {desc}")
     lines = []
     for label, items in groups.items():
-        lines.append(f"【{label}】")
-        lines.extend(items[:5])  # 每组最多展示 5 条，防止 prompt 过长
+        lines.append(f"[{label}]")
+        lines.extend(items[:5])
         if len(items) > 5:
-            lines.append(f"  …共 {len(items)} 个事件")
+            lines.append(f"  …{len(items)} events total")
     return "\n".join(lines)
 
 
@@ -132,6 +132,7 @@ def _call_claude_with_tools(question: str, user_context: str) -> str:
     else:
         client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
     system = SYSTEM_PROMPT.format(
+        product_name=config.PRODUCT_NAME,
         user_context=user_context,
         event_context=_build_event_context(),
     )

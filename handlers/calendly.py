@@ -32,15 +32,15 @@ def _analyze_user_data(user_name: str, bq_data: dict[str, Any]) -> list[str]:
     data_lines = [f"  {k}: {v}" for k, v in bq_data.items() if not k.startswith("_") and v is not None]
     data_text = "\n".join(data_lines) if data_lines else "暂无数据"
 
-    prompt = f"""你是一个产品经理，正在准备对 AIO（All-in-One AI 学习助手）用户「{user_name}」进行用户访谈。
+    prompt = f"""You are a product manager preparing for a user interview with a user of {config.PRODUCT_NAME}.
 
-用户行为数据：
+User behavior data:
 {data_text}
 
-请输出3行数据洞察，每行一个独立结论，不加序号，不合并，格式示例：
-近 7 日活跃 6 天，属于重度用户
-图片解题使用 147 次，远超 AI 练习的 89 次
-月订阅用户，续费意愿值得关注"""
+Output exactly 3 data insights, one per line, no numbering, no merging. Example format:
+Active 6 out of the last 7 days — heavy user
+Used image solving 147 times, far more than AI practice at 89
+Monthly subscriber, renewal intent worth exploring"""
 
     try:
         client = Groq(api_key=config.GROQ_API_KEY)
@@ -183,7 +183,7 @@ def handle_invitee_created(payload: dict[str, Any]) -> None:
         bq_data=bq_data,
     ))
 
-    # 5. 创建飞书日历邀请（丹妮 + 负责人）
+    # 5. Create Feishu calendar event (default attendee + assignee)
     if start_time_raw:
         create_interview_event(
             user_name=name,
